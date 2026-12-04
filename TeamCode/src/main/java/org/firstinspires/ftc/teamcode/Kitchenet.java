@@ -134,7 +134,9 @@ public class Kitchenet {
     public DcMotorEx intake;
     public DcMotorEx launcher;
     public Servo stopper;
-    public Servo ramp;
+    public Servo rampL;
+    public Servo rampR;
+
 
     private double targetlauncher = 0;
     double launcherV;
@@ -227,7 +229,9 @@ public class Kitchenet {
         intake = MotorMap( "intake", DcMotorEx.Direction.FORWARD , DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         launcher = MotorMap( "launcher", DcMotorEx.Direction.REVERSE , DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         stopper = ServoSetup("stopper", Servo.Direction.FORWARD);
-        ramp = ServoSetup("ramp", Servo.Direction.FORWARD);
+        rampL = ServoSetup("rampL", Servo.Direction.FORWARD);
+        rampR = ServoSetup("rampR", Servo.Direction.FORWARD);
+
 
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         launcher.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
@@ -286,7 +290,8 @@ public class Kitchenet {
         intake = MotorMap( "intake", DcMotorEx.Direction.FORWARD , DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         launcher = MotorMap( "launcher", DcMotorEx.Direction.REVERSE , DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         stopper = ServoSetup("stopper", Servo.Direction.FORWARD);
-        ramp = ServoSetup("ramp", Servo.Direction.FORWARD);
+        rampL = ServoSetup("rampL", Servo.Direction.FORWARD);
+        rampR = ServoSetup("rampR", Servo.Direction.FORWARD);
 
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         launcher.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);

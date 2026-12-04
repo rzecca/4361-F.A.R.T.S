@@ -120,9 +120,10 @@ public class LM1_Teleop extends LinearOpMode {
     LM1_Teleop.ActionState actionState = LM1_Teleop.ActionState.IDLE;
     //TURRET CODE
     // Target coordinates in inches, using the same map as Pinpoint.
-    public static double TARGET_X = 57.5;
-    public static double TARGET_Y = -52.5;
-    public static double launcherP = .65;
+    //public static double TARGET_X = 52;
+    //public static double TARGET_Y = -47;
+    public static double launcherP = .68;
+    public static double launcherD = .15;
 
 
     public static double setlaunchervelo;
@@ -169,11 +170,12 @@ public class LM1_Teleop extends LinearOpMode {
         DcMotorEx turret;
         turret = hardwareMap.get(DcMotorEx.class, "turret");
 
-        Servo ramp;
-        ramp = hardwareMap.get(Servo.class, "ramp");
+        Servo rampL;
+        rampL = hardwareMap.get(Servo.class, "rampL");
         Servo stopper;
         stopper = hardwareMap.get(Servo.class, "stopper");
-
+        Servo rampR;
+        rampR = hardwareMap.get(Servo.class, "rampR");
 
 //        Limelight3A LL;
 //        LL = hardwareMap.get(Limelight3A.class, "LL");
@@ -220,8 +222,10 @@ public class LM1_Teleop extends LinearOpMode {
 
         turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         launcher.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        launcher.setDirection(DcMotorSimple.Direction.REVERSE);
+        launcher.setDirection(DcMotorSimple.Direction.FORWARD);
+        intake.setDirection(DcMotorSimple.Direction.FORWARD);
         intake.setDirection(DcMotorSimple.Direction.REVERSE);
+
 
 
 //        LL.start();
@@ -239,74 +243,73 @@ public class LM1_Teleop extends LinearOpMode {
 
 
         while (opModeIsActive()) {
+            launcher.setVelocity(1500);
             pinpoint.update();
 
+// CONTROLLER 1 BACK: reset at the reference corner.
+// Chassis must be at the original position AND direction.
             boolean referenceButton = gamepad1.back;
 
-// Reset once each time BACK is pressed.
             if (referenceButton && !lastReferenceButton) {
                 pinpoint.setPosition(new Pose2D(
                         DistanceUnit.INCH, 0, 0,
                         AngleUnit.DEGREES, 0
                 ));
+
+                aimAtRightGoal = false;
             }
 
             lastReferenceButton = referenceButton;
 
+// Read robot position.
+            double robotX = pinpoint.getPosX(DistanceUnit.INCH);
+            double robotY = pinpoint.getPosY(DistanceUnit.INCH);
+            double robotHeading = pinpoint.getHeading(AngleUnit.DEGREES);
 
+// Select goal with a buffer around midfield.
+            if (robotY < -72.7) {
+                aimAtRightGoal = true;
+            } else if (robotY > -66.7) {
+                aimAtRightGoal = false;
+            }
+
+            double targetX = 50;
+            double targetY = aimAtRightGoal ? -90.0 : -50;
+
+// Read turret angle.
             double turretDegrees =
                     turret.getCurrentPosition() * 360.0 / 579.0;
 
+// Manual control when left trigger is released.
             double stick = -gamepad2.right_stick_x;
 
             if (Math.abs(stick) < 0.08) {
                 stick = 0;
             }
 
-            double power;
+            double power = stick * 0.10;
 
-            if (opModeIsActive()) {
-                double robotX = pinpoint.getPosX(DistanceUnit.INCH);
-                double robotY = pinpoint.getPosY(DistanceUnit.INCH);
-                double robotHeading = pinpoint.getHeading(AngleUnit.DEGREES);
-
-                // Switch goals after crossing midfield.
-// The buffer prevents repeated switching near the line.
-                if (robotY < -72.7) {
-                    aimAtRightGoal = true;
-                } else if (robotY > -66.7) {
-                    aimAtRightGoal = false;
-                }
-
-// Both goals use the same coordinates as the corner reset.
-                double targetX = 50;
-                double targetY = aimAtRightGoal ? -90.0 : -52.5;
-
+// Hold CONTROLLER 1 left trigger to aim.
+            if (gamepad1.left_trigger_pressed) {
                 double dx = targetX - robotX;
                 double dy = targetY - robotY;
 
-                telemetry.addData("Selected goal",
-                        aimAtRightGoal ? "Right" : "Left");
+                double relativeAngle =
+                        Math.toDegrees(Math.atan2(dy, dx)) - robotHeading;
 
-                double fieldAngle = Math.toDegrees(Math.atan2(dy, dx));
-
-                // Convert field direction into an angle relative to the robot.
-                double relativeAngle = fieldAngle - robotHeading;
-
-                // Put that direction between -180 and +180 degrees.
                 relativeAngle = Math.toDegrees(Math.atan2(
                         Math.sin(Math.toRadians(relativeAngle)),
                         Math.cos(Math.toRadians(relativeAngle))));
 
-                // Find an equivalent angle inside the cable limits.
-                // Leave 10 degrees of extra room at either end.
+                // Find a reachable equivalent angle.
+                // Extra clearance inside V2's software limits.
                 double targetAngle = Double.NaN;
                 double shortestMove = Double.POSITIVE_INFINITY;
 
                 for (int turn = -1; turn <= 1; turn++) {
                     double candidate = relativeAngle + turn * 360.0;
 
-                    if (candidate >= -230 && candidate <= 195) {
+                    if (candidate >= -242 && candidate <= 210) {
                         double move = Math.abs(candidate - turretDegrees);
 
                         if (move < shortestMove) {
@@ -318,47 +321,51 @@ public class LM1_Teleop extends LinearOpMode {
 
                 power = 0;
 
-                // Avoid aiming when sitting directly on the target coordinate.
                 if (!Double.isNaN(targetAngle) && Math.hypot(dx, dy) > 1.0) {
+                    // Do not wrap this error: preserve the cable-safe route.
                     double error = targetAngle - turretDegrees;
 
                     power = error * 0.005;
-                    power = Math.max(-0.60, Math.min(0.60, power));
+                    power = Math.max(-0.5, Math.min(0.5, power));
 
                     if (Math.abs(error) < 2.0) {
                         power = 0;
                     }
 
-                    telemetry.addData("Turret target", "%.1f degrees", targetAngle);
-                    telemetry.addData("Aim error", "%.1f degrees", error);
+                    telemetry.addData("Turret target", "%.1f", targetAngle);
+                    telemetry.addData("Aim error", "%.1f", error);
                 }
-            } else {
-                power = stick * 0.15;
             }
 
-// Slow outward movement near the cable limits.
+// V2 cable limits and gradual slowdown.
             if (power > 0) {
                 double scale = Math.max(0, Math.min(1,
-                        (205.0 - turretDegrees) / 40.0));
+                        (220.0 - turretDegrees) / 40.0));
                 power *= scale;
             } else if (power < 0) {
                 double scale = Math.max(0, Math.min(1,
-                        (turretDegrees + 240.0) / 40.0));
+                        (turretDegrees + 252.0) / 40.0));
                 power *= scale;
             }
 
             turret.setPower(power);
 
-            telemetry.addData("Turret encoder", turret.getCurrentPosition());
-            telemetry.addData("Turret power", turret.getPower());
+            telemetry.addData("Turret mode",
+                    gamepad2.a ? "AUTO AIM" : "MANUAL");
+            telemetry.addData("Selected goal",
+                    aimAtRightGoal ? "Right" : "Left");
+            telemetry.addData("Goal X", targetX);
+            telemetry.addData("Goal Y", targetY);
+            telemetry.addData("Turret encoder ticks", turret.getCurrentPosition());
             telemetry.addData("Turret angle", "%.1f degrees", turretDegrees);
+            telemetry.addData("Turret power", turret.getPower());
 
 
 
 
             if (0.1 <= gamepad1.left_trigger) {
                 Z_Weight = 0.5;
-                Speed = 0.25;
+                Speed = 0.75;
             } else if (0.1 <= gamepad1.right_trigger) {
                 Z_Weight = .75;
                 Speed = .75;
@@ -402,20 +409,20 @@ public class LM1_Teleop extends LinearOpMode {
             //tune
             //LAUNCHER PIDS
             //double  = .5;
-            double launcherD = .002;
-            double launchererror = targetlauncher - launcherV;
-            double derlauncherThing = launchererror - lastlaunchererror;
-            double launcheroutput = (launchererror * launcherP) + (derlauncherThing * launcherD);
-            lastlaunchererror = launchererror;
-            launcher.setVelocity(launcheroutput);
-            telemetry.addData("Launcher Velo", launcher.getVelocity());
-            targetlauncher = setlaunchervelo;
-//            setlaunchervelo = 1600;
+//
+//            double launchererror = targetlauncher - launcherV;
+//            double derlauncherThing = launchererror - lastlaunchererror;
+//            double launcheroutput = (launchererror * launcherP) + (derlauncherThing * launcherD);
+//            lastlaunchererror = launchererror;
+//            launcher.setVelocity(launcheroutput);
+//            telemetry.addData("Launcher Velo", launcher.getVelocity());
+//            targetlauncher = setlaunchervelo;
+////            setlaunchervelo = 1600;
 
             if (gamepad2.dpad_up){
                 setlaunchervelo = 1650;
             } else {
-                setlaunchervelo = 1575;
+                setlaunchervelo = 1400;
             }
 
 
@@ -446,27 +453,31 @@ public class LM1_Teleop extends LinearOpMode {
             if (sa) {
                 //one action
                 //down
-                ramp.setPosition(.5);
+                rampR.setPosition(1);
+                rampL.setPosition(0);
+
 
             }
             if (!sa) {
                 //second action
                 //up
-                ramp.setPosition(.84);
+                rampR.setPosition(.55);
+                rampL.setPosition(.45);
+
 
             }
-
+            launcher.setPower(0);
 //button y
             if (gamepad1.a){
-                stopper.setPosition(.97);
-                intake.setPower(.5);
+                stopper.setPosition(.7);
+                intake.setPower(1);
             }
             if (gamepad1.dpad_up) {
                 intake.setPower(0);
             }
 //x launches
             if (gamepad1.x){
-                stopper.setPosition(.85);
+                stopper.setPosition(.5);
                 intake.setPower(1);
                 //targetlauncher = 1000000000;
             }

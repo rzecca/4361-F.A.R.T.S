@@ -25,7 +25,6 @@ public class Tuning extends LinearOpMode {
 
         Timer = new ElapsedTime();
 
-
         stuff.initializeAuto();
 
         stuff.telemetryupdate();
@@ -40,22 +39,18 @@ public class Tuning extends LinearOpMode {
         tuney = 0;
         tuneheading = 0;
 
-
         while (opModeIsActive()) {
 
             stuff.DriveUpdateAuto();
             stuff.telemetryupdate();
 
-
-            stuff.ramp.setPosition(.84);
-
                 if (Timer.seconds() < 5) {
                     stuff.driveTo(0, 0,0);
 
-                } else if (Timer.seconds() < 1000000000) {
-
+                } else if (Timer.seconds() < 10) {
                     stuff.driveTo(tunex, tuney, tuneheading);
-
+                } else if (Timer.seconds() > 15) {
+                    Timer.reset();
                 }
 
 

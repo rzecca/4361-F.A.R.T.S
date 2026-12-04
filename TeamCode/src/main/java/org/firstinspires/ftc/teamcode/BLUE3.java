@@ -52,7 +52,6 @@ public class BLUE3 extends LinearOpMode {
             else if (i == 3) {
                 //DRIVE TO FLOWER TO INTAKE
                 //ADJUST RAMP POS
-                stuff.ramp.setPosition(.5);
                     stuff.driveTo(10,0);
             stuff.Counter(2);
             }
